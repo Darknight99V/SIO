@@ -43,6 +43,10 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework_simplejwt.token_blacklist",  # necesario para logout y revocar sesiones
     "accounts",
+    "rehearsals",
+    "inventory",
+    "scores",
+    "logistics"
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -141,9 +145,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/6.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'es'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Atlantic/Canary'
 
 USE_I18N = True
 
@@ -164,3 +168,6 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+MEDIA_ROOT = BASE_DIR / "media"
+SCORES_MAX_UPLOAD_MB = 50
