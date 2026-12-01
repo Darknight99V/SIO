@@ -57,14 +57,15 @@ class MembershipSerializer(serializers.ModelSerializer):
     role_label = serializers.CharField(source="get_role_display", read_only=True)
     section_name = serializers.CharField(source="section.name", read_only=True, default=None)
     area_name = serializers.CharField(source="area.name", read_only=True, default=None)
-    department_name = serializers.CharField(
-        source="area.department.name", read_only=True, default=None
-    )
+    department_name = serializers.SerializerMethodField()
     section = serializers.PrimaryKeyRelatedField(
         queryset=Section.objects.all(), required=False, allow_null=True
     )
     area = serializers.PrimaryKeyRelatedField(
         queryset=Area.objects.all(), required=False, allow_null=True
+    )
+    department = serializers.PrimaryKeyRelatedField(
+        queryset=Department.objects.all(), required=False, allow_null=True
     )
 
     class Meta:
@@ -77,16 +78,27 @@ class MembershipSerializer(serializers.ModelSerializer):
             "section_name",
             "area",
             "area_name",
+            "department",
             "department_name",
             "started_at",
             "ended_at",
         ]
         read_only_fields = ["id", "started_at", "ended_at"]
 
+    def get_department_name(self, obj):
+        if obj.department_id:
+            return obj.department.name
+        if obj.area_id:
+            return obj.area.department.name
+        return None
+
     def validate(self, attrs):
         try:
             validate_membership_scope(
-                attrs.get("role"), attrs.get("section"), attrs.get("area")
+                attrs.get("role"),
+                attrs.get("section"),
+                attrs.get("area"),
+                attrs.get("department"),
             )
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages)

@@ -5,8 +5,8 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from .models import Area, Membership, MembershipRole, Section, User
-from .permissions import HR_AREA_SLUG
+from .models import Area, Department, Membership, MembershipRole, Section, User
+from .permissions import HR_AREA_SLUG, can_work_in_areas, is_operational_staff
 
 PASSWORD = "Contraseña-segura-123"
 R = MembershipRole
@@ -322,3 +322,77 @@ class UserLifecycleTests(BaseTestCase):
         res = self.client.post(reverse("user-resend-invitation", args=[pending.pk]))
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
+
+
+class DepartmentRoleTests(BaseTestCase):
+    """Rol con ámbito de departamento (P3-03.1-T02; "Resp. de Logística" en P3-03.2)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.logistica = Department.objects.get(slug="logistica")
+        cls.finanzas = Department.objects.get(slug="finanzas")
+
+    def test_se_asigna_un_rol_de_departamento(self):
+        self.client.force_authenticate(self.hr)
+        url = reverse("user-memberships", args=[self.musician.pk])
+        res = self.client.post(
+            url, {"role": R.DEPARTMENT_HEAD, "department": self.logistica.pk}
+        )
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["department_name"], "Logística")
+
+    def test_el_rol_de_departamento_exige_departamento_y_nada_mas(self):
+        self.client.force_authenticate(self.hr)
+        url = reverse("user-memberships", args=[self.musician.pk])
+        self.assertEqual(self.client.post(url, {"role": R.DEPARTMENT_HEAD}).status_code, 400)
+        res = self.client.post(
+            url,
+            {"role": R.DEPARTMENT_HEAD, "department": self.logistica.pk, "area": self.produccion.pk},
+        )
+        self.assertEqual(res.status_code, 400)
+        # y un rol de área no admite departamento
+        res = self.client.post(
+            url, {"role": R.AREA_MEMBER, "area": self.produccion.pk, "department": self.logistica.pk}
+        )
+        self.assertEqual(res.status_code, 400)
+
+    def test_el_responsable_de_departamento_abarca_todas_sus_areas(self):
+        self._role_dept(self.musician, R.DEPARTMENT_HEAD, self.logistica)
+        self.assertTrue(can_work_in_areas(self.musician, "inventario", "archivo"))
+        self.assertFalse(can_work_in_areas(self.musician, "subvenciones"))
+
+    def _role_dept(self, user, role, department):
+        return Membership.objects.create(user=user, role=role, department=department)
+
+    def test_quien_solo_es_musico_de_seccion_no_es_personal(self):
+        self.assertFalse(is_operational_staff(self.musician))
+        self.assertTrue(is_operational_staff(self.hr))
+
+    def test_la_jefatura_de_seccion_cuenta_como_personal(self):
+        head = self._user("jefe@ocgc.test")
+        self._role(head, R.SECTION_HEAD, section=self.violines2)
+        self.assertTrue(is_operational_staff(head))
+
+    def test_la_coordinadora_trabaja_en_todas_las_areas(self):
+        self.assertTrue(can_work_in_areas(self.coordinator, "inventario"))
+
+    def test_el_responsable_de_talento_humano_puede_gestionar_usuarios(self):
+        hr_dept = Department.objects.get(slug="gestion-del-talento-humano")
+        boss = self._user("resp-th@ocgc.test")
+        self._role_dept(boss, R.DEPARTMENT_HEAD, hr_dept)
+        self.client.force_authenticate(boss)
+        self.assertEqual(self.client.get(reverse("user-list")).status_code, 200)
+
+    def test_un_responsable_de_otro_departamento_no_gestiona_usuarios(self):
+        boss = self._user("resp-fin@ocgc.test")
+        self._role_dept(boss, R.DEPARTMENT_HEAD, self.finanzas)
+        self.client.force_authenticate(boss)
+        self.assertEqual(self.client.get(reverse("user-list")).status_code, 403)
+
+    def test_la_baja_cierra_tambien_los_roles_de_departamento(self):
+        membership = self._role_dept(self.musician, R.DEPARTMENT_MEMBER, self.logistica)
+        self.client.force_authenticate(self.hr)
+        self.client.post(reverse("user-deactivate", args=[self.musician.pk]))
+        membership.refresh_from_db()
+        self.assertIsNotNone(membership.ended_at)

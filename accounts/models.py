@@ -129,6 +129,8 @@ class MembershipRole(models.TextChoices):
     SECTION_HEAD = "section_head", "Jefe/a de sección"
     AREA_MEMBER = "area_member", "Miembro de área"
     AREA_HEAD = "area_head", "Responsable de área"
+    DEPARTMENT_MEMBER = "department_member", "Miembro de departamento"
+    DEPARTMENT_HEAD = "department_head", "Responsable de departamento"
     COORDINATOR = "coordinator", "Coordinadora de departamentos"
     DIRECTOR = "director", "Director/a de la orquesta"
     CHOIR_DIRECTOR = "choir_director", "Director/a del coro"
@@ -136,6 +138,10 @@ class MembershipRole(models.TextChoices):
 
 SECTION_ROLES = (MembershipRole.SECTION_MEMBER.value, MembershipRole.SECTION_HEAD.value)
 AREA_ROLES = (MembershipRole.AREA_MEMBER.value, MembershipRole.AREA_HEAD.value)
+DEPARTMENT_ROLES = (
+    MembershipRole.DEPARTMENT_MEMBER.value,
+    MembershipRole.DEPARTMENT_HEAD.value,
+)
 GLOBAL_ROLES = (
     MembershipRole.COORDINATOR.value,
     MembershipRole.DIRECTOR.value,
@@ -143,17 +149,20 @@ GLOBAL_ROLES = (
 )
 
 
-def validate_membership_scope(role, section, area):
-    """El ámbito debe corresponder al rol: sección, área o ninguno (global)."""
+def validate_membership_scope(role, section, area, department=None):
+    """El ámbito debe corresponder al rol: sección, área, departamento o ninguno (global)."""
     if role in SECTION_ROLES:
-        if section is None or area is not None:
-            raise ValidationError("Un rol de sección requiere una sección (y no un área).")
+        if section is None or area is not None or department is not None:
+            raise ValidationError("Un rol de sección requiere solo una sección.")
     elif role in AREA_ROLES:
-        if area is None or section is not None:
-            raise ValidationError("Un rol de área requiere un área (y no una sección).")
+        if area is None or section is not None or department is not None:
+            raise ValidationError("Un rol de área requiere solo un área.")
+    elif role in DEPARTMENT_ROLES:
+        if department is None or section is not None or area is not None:
+            raise ValidationError("Un rol de departamento requiere solo un departamento.")
     elif role in GLOBAL_ROLES:
-        if section is not None or area is not None:
-            raise ValidationError("Los roles globales no llevan sección ni área.")
+        if section is not None or area is not None or department is not None:
+            raise ValidationError("Los roles globales no llevan sección, área ni departamento.")
     else:
         raise ValidationError("Rol desconocido.")
 
@@ -175,6 +184,13 @@ class Membership(models.Model):
     area = models.ForeignKey(
         Area, null=True, blank=True, on_delete=models.PROTECT, related_name="memberships"
     )
+    department = models.ForeignKey(
+        Department,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="memberships",
+    )
     started_at = models.DateTimeField(default=timezone.now)
     ended_at = models.DateTimeField(null=True, blank=True)
 
@@ -184,10 +200,36 @@ class Membership(models.Model):
             models.CheckConstraint(
                 name="membership_scope_matches_role",
                 condition=(
-                    Q(role__in=SECTION_ROLES, section__isnull=False, area__isnull=True)
-                    | Q(role__in=AREA_ROLES, area__isnull=False, section__isnull=True)
-                    | Q(role__in=GLOBAL_ROLES, section__isnull=True, area__isnull=True)
+                    Q(
+                        role__in=SECTION_ROLES,
+                        section__isnull=False,
+                        area__isnull=True,
+                        department__isnull=True,
+                    )
+                    | Q(
+                        role__in=AREA_ROLES,
+                        area__isnull=False,
+                        section__isnull=True,
+                        department__isnull=True,
+                    )
+                    | Q(
+                        role__in=DEPARTMENT_ROLES,
+                        department__isnull=False,
+                        section__isnull=True,
+                        area__isnull=True,
+                    )
+                    | Q(
+                        role__in=GLOBAL_ROLES,
+                        section__isnull=True,
+                        area__isnull=True,
+                        department__isnull=True,
+                    )
                 ),
+            ),
+            models.UniqueConstraint(
+                fields=["user", "role", "department"],
+                condition=Q(ended_at__isnull=True, department__isnull=False),
+                name="uniq_active_department_membership",
             ),
             models.UniqueConstraint(
                 fields=["user", "role", "section"],
@@ -201,7 +243,12 @@ class Membership(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["user", "role"],
-                condition=Q(ended_at__isnull=True, section__isnull=True, area__isnull=True),
+                condition=Q(
+                    ended_at__isnull=True,
+                    section__isnull=True,
+                    area__isnull=True,
+                    department__isnull=True,
+                ),
                 name="uniq_active_global_membership",
             ),
         ]
@@ -211,8 +258,8 @@ class Membership(models.Model):
         return self.ended_at is None
 
     def clean(self):
-        validate_membership_scope(self.role, self.section, self.area)
+        validate_membership_scope(self.role, self.section, self.area, self.department)
 
     def __str__(self):
-        scope = self.section or self.area or "global"
+        scope = self.section or self.area or self.department or "global"
         return f"{self.user} · {self.get_role_display()} · {scope}"

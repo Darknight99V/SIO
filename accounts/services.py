@@ -88,9 +88,9 @@ def ensure_can_manage_target(actor, target):
         )
 
 
-def _check_scope(role, section, area):
+def _check_scope(role, section, area, department=None):
     try:
-        validate_membership_scope(role, section, area)
+        validate_membership_scope(role, section, area, department)
     except DjangoValidationError as exc:
         raise ValidationError(exc.messages)
 
@@ -98,19 +98,26 @@ def _check_scope(role, section, area):
 # --------------------------------------------------------------------------
 # Roles
 # --------------------------------------------------------------------------
-def add_membership(*, actor, user, role, section=None, area=None):
+def add_membership(*, actor, user, role, section=None, area=None, department=None):
     require_manage(actor)
     if role in GLOBAL_ROLES and not can_grant_global_roles(actor):
         raise PermissionDenied("Solo la coordinación puede conceder roles globales.")
     ensure_can_manage_target(actor, user)
-    _check_scope(role, section, area)
+    _check_scope(role, section, area, department)
     if not user.is_active:
         raise ValidationError("No se pueden asignar roles a una cuenta dada de baja.")
     if Membership.objects.filter(
-        user=user, role=role, section=section, area=area, ended_at__isnull=True
+        user=user,
+        role=role,
+        section=section,
+        area=area,
+        department=department,
+        ended_at__isnull=True,
     ).exists():
         raise ValidationError("El usuario ya tiene ese rol activo en ese ámbito.")
-    return Membership.objects.create(user=user, role=role, section=section, area=area)
+    return Membership.objects.create(
+        user=user, role=role, section=section, area=area, department=department
+    )
 
 
 def end_membership(*, actor, membership):
@@ -140,6 +147,7 @@ def create_user(*, actor, memberships=(), **fields):
                 role=item["role"],
                 section=item.get("section"),
                 area=item.get("area"),
+                department=item.get("department"),
             )
     send_account_email(user, invitation=True)
     return user

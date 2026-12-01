@@ -57,7 +57,8 @@ ORGANIZATION = {
 SECTIONS = {
     Section.Kind.ORCHESTRA: [
         "Violines I", "Violines II", "Violas", "Violonchelos", "Contrabajos",
-        "Viento Madera", "Viento Metal", "Percusión"
+        "Flautas", "Oboes", "Clarinetes", "Fagotes", "Trompas", "Trompetas",
+        "Trombones", "Tuba", "Percusión",
     ],
     Section.Kind.CHOIR: ["Sopranos", "Contraltos", "Tenores", "Bajos"],
 }

@@ -157,7 +157,9 @@ class UserViewSet(
 
     def get_queryset(self):
         qs = User.objects.prefetch_related(
-            "memberships__section", "memberships__area__department"
+            "memberships__section",
+            "memberships__area__department",
+            "memberships__department",
         )
         params = self.request.query_params
 

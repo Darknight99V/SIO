@@ -21,7 +21,7 @@ class MembershipInline(admin.TabularInline):
     model = Membership
     extra = 0
     autocomplete_fields = ()
-    fields = ("role", "section", "area", "started_at", "ended_at")
+    fields = ("role", "section", "area", "department", "started_at", "ended_at")
 
 
 @admin.register(User)
@@ -72,6 +72,6 @@ class SectionAdmin(admin.ModelAdmin):
 
 @admin.register(Membership)
 class MembershipAdmin(admin.ModelAdmin):
-    list_display = ("user", "role", "section", "area", "started_at", "ended_at")
+    list_display = ("user", "role", "section", "area", "department", "started_at", "ended_at")
     list_filter = ("role",)
     search_fields = ("user__email", "user__last_name")
