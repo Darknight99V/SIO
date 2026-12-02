@@ -15,7 +15,9 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, re_path, include
+
+from .spa import spa
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -24,6 +26,12 @@ urlpatterns = [
     path("api/inventory/", include("inventory.urls")),
     path("api/scores/", include("scores.urls")),
     path("api/logistics/", include("logistics.urls")),
+    # Rutas de la PWA (/calendario, /restablecer-contrasena...). Se excluyen /api, /admin, /static
+    # y cualquier ruta con extensión (un .js o .png que no existe debe dar 404, no index.html).
+    re_path(
+        r"^(?!api/|admin/|static/)(?!.*\.[A-Za-z0-9]+$).*$",
+        spa
+    ),
 ]
 
 

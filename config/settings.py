@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 from datetime import timedelta
 
@@ -21,12 +22,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-a)wjb^(%)h%l#*chc%3um%h04b_p3=hs*4go)r4vtc@ymqzr80'
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-a)wjb^(%)h%l#*chc%3um%h04b_p3=hs*4go)r4vtc@ymqzr80')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [h for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h]
 
 
 # Application definition
@@ -74,10 +75,13 @@ SIMPLE_JWT = {
 # Correo (en desarrollo, los mensajes salen por la consola)
 #EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = "OCGC <no-reply@ocgc.example>"
-FRONTEND_URL = "http://localhost:5173"  # donde vivirá la PWA de Vue (para los enlaces de correo)
+# Base de los enlaces de los correos (invitación, recuperar contraseña).
+# Con Vite en desarrollo: http://localhost:5173. Con la PWA servida por Django (Docker): http://localhost:8000.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # sirve la PWA compilada (frontend/dist)
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -112,11 +116,11 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'dev_db',
-        'USER': 'dev_user',
-        'PASSWORD': 'dev_password',
-        'HOST': 'localhost',
-        'PORT': '5432',
+        'NAME': os.environ.get('DB_NAME', 'dev_db'),
+        'USER': os.environ.get('DB_USER', 'dev_user'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', 'dev_password'),
+        'HOST': os.environ.get('DB_HOST', 'localhost'),
+        'PORT': os.environ.get('DB_PORT', '5432'),
         'OPTIONS': {
             'client_encoding': 'UTF8',
         },
@@ -158,6 +162,15 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # destino de collectstatic (admin de Django)
+
+# PWA (Vue) compilada: `npm run build` en frontend/ genera frontend/dist.
+# WhiteNoise sirve sus archivos en la raíz (sw.js, manifest, assets/...) y config.spa devuelve
+# index.html para las rutas de la app. sw.js debe colgar de la raíz para que la PWA se instale.
+FRONTEND_DIST = BASE_DIR / 'frontend' / 'dist'
+if FRONTEND_DIST.is_dir():
+    WHITENOISE_ROOT = FRONTEND_DIST
+WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
 
 
 # Email
@@ -169,5 +182,5 @@ MAILERS = {
     },
 }
 
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
 SCORES_MAX_UPLOAD_MB = 50
