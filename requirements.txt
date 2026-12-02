@@ -1,0 +1,7 @@
+# Backend (Django + API). Instalar con: pip install -r requirements.txt
+# Django: el proyecto se generó con 6.x; se admite desde 5.2 (la versión mínima de las apps es 5.1).
+Django>=5.2,<7
+djangorestframework>=3.15
+djangorestframework-simplejwt>=5.3
+psycopg[binary]>=3.2
+whitenoise>=6.7   # sirve la PWA compilada (frontend/dist) desde Django
